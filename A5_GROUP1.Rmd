@@ -1,0 +1,118 @@
+---
+title: "Analysis"
+output: html_document
+date: "2025-10-21"
+https://github.com/KadenKowalys/Rentrez.git
+Kaden Kowalyshyn: 20356617
+Bradley Barham: 20358779
+Salma Kinawi: 20336070
+---
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+# 4 creating R markdown script and completing analysis
+```{r}
+Seqs <- read.csv("Sequences.csv", stringsAsFactors = FALSE)
+Seqs$ID <- sub("^>(\\S+).*", "\1", Seqs$Name)
+print(Seqs$Name)
+```
+# sequence printing
+```{r}
+for (i in seq_len(nrow(Seqs))) {
+cat("###", Seqs$ID[i], "\n")
+cat(Seqs$Sequence[i], "\n\n")
+}
+
+```
+# counting base pairs (ATCG)
+```{r}
+count_base <- function(s, base) nchar(gsub(paste0("[^", base, "]"), "", s, perl=TRUE))
+
+
+
+
+base_counts <- do.call(rbind, lapply(Seqs$Sequence, function(s) {
+  c(
+    A = count_base(s, "A"),
+    T = count_base(s, "T"),
+    C = count_base(s, "C"),
+    G = count_base(s, "G")
+  )
+}))
+
+
+
+base_counts <- as.data.frame(base_counts)
+base_counts$ID <- Seqs$ID
+base_counts <- base_counts[, c("ID", "A", "T", "C", "G")]
+base_counts
+```
+# calculating our GC content (%)
+```{r}
+total_len <- nchar(Seqs$Sequence)
+GC <- base_counts$G + base_counts$C
+GC_pct <- round(100 * GC / total_len, 2)
+
+
+gc_table <- data.frame(
+  `Sequence ID` = Seqs$ID,
+  `GC Content (%)` = GC_pct,
+  check.names = FALSE
+)
+gc_table
+```
+
+# Part II
+# loading packages from library and adding in unknown sequence
+```{r}
+library(annotate)
+library(Biostrings)
+
+
+unknown_seq<- "GCCTGATGGAGGGGGATAACTACTGGAAACGGTAGCTAATACCGCATGACCTCGCAAGAGCAAAGTGGGGGACCTTAGGGCCTCACGCCATCGGATGAACCCAGATGGGATTAGCTAGTAGGTGGGGTAATGGCTCACCTAGGCGACGATCCCTAGCTGGTCTGAGAGGATGACCAGCCACACTGGAACTGAGACACGGTCCAGACTCCTACGGGAGGCAGCAGTGGGGAATATTGCACAATGGGCGCAA"
+```
+
+
+# running our blast search using NCBI BLAST
+```{r}
+unknown_seq <- gsub("\n", "", unknown_seq)
+blast_result <- blastSequences(
+  unknown_seq,
+  as = "data.frame",
+  program = "blastn",
+  database = "nt",
+  hitListSize = 5,
+  timeout = 300
+)
+summary(blast_result)
+```
+
+```{r}
+print(blast_result)
+```
+
+
+# top match from NCBI
+```{r}
+top_hit <- blast_result[1, c("Hit_def", "Hsp_identity", "Hsp_evalue")]
+print(top_hit)
+
+```
+
+```{r}
+alignment <- blast_result[1, "Hsp_qseq"]
+subject    <- blast_result[1, "Hsp_hseq"]
+
+q <- DNAString(alignment)
+s <- DNAString(subject)
+
+pairwiseAlignment(pattern = q, subject = s)
+```
+# Interpretation:Blast results show unknown sequence shows 100% match to the Yersinia pestis strain 44040 chromosome, complete genome. This means the patient's sample likely contains bacterial DNA, not human DNA.This is a major concern and should be treated ASAP
+
+
